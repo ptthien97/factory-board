@@ -2,7 +2,9 @@
 
 One local board for coding agents. Have one agent plan a ticket, another implement it, and a third report checks using the same project and ticket ID. A little robot carries the ticket between columns.
 
-![Factory Board with fictional transit projects and 15 sample tickets](assets/demo.png)
+![A robot carries a fictional transit ticket from Build through Verify to Merge as the board switches from light to dark mode](assets/replay.gif)
+
+[Static screenshot](assets/demo.png) · [Launch post on X](https://x.com/ThanhThinPhm2/status/2138173033890316545) · [Factory Notes: Inside the AI software factory](https://factory-notes.vercel.app/inside-the-factory.html)
 
 ## Try it with fictional data
 
