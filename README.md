@@ -87,7 +87,9 @@ On narrow screens, replay follows one handoff at a time. Drafts and unfinished e
 
 By default, the server reads only the shared records in `~/.factory-board`. Set `FACTORY_BOARD_HOME` on both the server and clients to change that location. Use short summaries. Keep secrets and private logs out of reports and review copied prompts before sending them to a model. The board binds to loopback without authentication. Other processes on this machine can read it. Do not forward its port.
 
-`FACTORY_BOARD_OPENCODE=1 npm start` additionally reads trusted local `oc-task` ledgers, optional project screenshots and OpenCode V2 session cost estimates. Git changes and these estimates are only available for those imported projects. The optional OpenCode Desktop plugin directory is `tools/desktop-agents`; `/factory-board` opens port 4197. The shared MCP interface works independently of this plugin.
+`FACTORY_BOARD_OPENCODE=1 npm start` additionally reads trusted local `oc-task` ledgers, optional project screenshots and OpenCode V2 session cost estimates. Git changes and these estimates are only available for those imported projects. The shared MCP interface works independently of the optional OpenCode Desktop plugin in `tools/desktop-agents`.
+
+Click the scope in the session header to open **Factory**. **Session** starts with the current session and its direct subagents in the same folder. **Folder** includes other local sessions in that exact directory. **Project** includes local sessions with the same OpenCode project ID across folders, when available. The header counts follow the selected scope. **Task board · All projects** and `/factory-board` open the separate task board on port 4197.
 
 The importer uses `OC_TASK_HOME` when set, otherwise `~/.local/share/opencode/tasks`. A new brief revision retires the previous attempt’s reports, confirmations and screenshots. Failed and stopped tasks appear in **Signal**.
 

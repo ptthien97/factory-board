@@ -97,35 +97,77 @@ test('board exposes only the intended pages and same-origin reads',async t => {
   assert.deepEqual(await (await fetch(url + '/state',{headers})).json(),{tasks:[],changes:[]});
 });
 
-test('Desktop panel follows the current session, distinguishes idle from accepted, opens the board', () => {
-  let panel, command, opened, slot;
-  const parent = {id:'a',directory:'/local/sample-app',busy:true,serverId:'local'};
-  const children = [
+test('Desktop header and panel share a local scope; only explicit board actions open all projects', () => {
+  let panel, command, opened, slot, tab;
+  const parent = {id:'a',directory:'/local/app',projectId:'p',busy:true,serverId:'local'};
+  const rows = [
+    parent,
     {id:'b',parentId:'a',title:'Wait',status:'waiting-question'},
     {id:'c',parentId:'a',title:'Finished',busy:false},
-    {id:'d',parentId:'z',title:'Unrelated'},
-  ];
-  const sessions = {Get:()=>parent,Routed:()=>parent,List:()=>children};
+    {id:'d',title:'Sibling',status:'busy'},
+    {id:'e',title:'Worktree',directory:'/other/app',status:'error'},
+    {id:'f',title:'Other project',directory:'/second/app',projectId:'q'},
+    {id:'g',title:'Remote',parentId:'a',serverId:'remote'},
+  ].map(row=>({directory:parent.directory,projectId:'p',serverId:'local',...row}));
+  const sessions = {Get:id=>rows.find(s=>s.id===id),Routed:()=>rows[0],
+    List:({server,directory})=>{
+      assert.equal(server,'local');
+      return rows.filter(s=>!directory || s.directory===directory);
+    }};
   const contracts = {Use:()=>({Get:()=>({canOpen:()=>true,open:(id,url)=>{opened=[id,url]}})})};
-  const ctx = {GetService:name=>({Sessions:sessions,Contracts:contracts})[name],
+  const layout = {OpenPanel:(key,props)=>{tab=[key,props.sessionId]}};
+  const ctx = {GetService:name=>({Sessions:sessions,Contracts:contracts,Layout:layout})[name],
+    CreateSignal:()=>({Fire(){},Version:()=>0}),
     AddSlot:s=>{slot=s},AddPanel:p=>{panel=p},AddCommand:c=>{command=c}};
-  const ui = {text:t=>t,col:(_,children)=>children,button:b=>b.text};
+  const ui = {text:t=>t,col:(_,children)=>children,button:b=>b,segmented:s=>s};
   runInNewContext(readFileSync('tools/desktop-agents/init.js','utf8'),{
     module:{},require:name=>name==='@opencode/ui'?ui:{defineWindow:setup=>setup(ctx)}
   });
-  const content = JSON.stringify(panel.render(null,{sessionId:'a'}));
+  const render = (sessionId='a')=>panel.render(null,{sessionId}).flat(Infinity);
+  const picker = id=>render(id).find(n=>n.items);
+  const header = compact=>slot.render(null,{sessionId:'a',compact});
+  const content = JSON.stringify(render());
   for (const label of ['Working · 1','Needs attention · 1','Idle · 1','Wait','Finished']) assert.ok(content.includes(label));
-  assert.ok(!content.includes('Unrelated'));
+  assert.doesNotMatch(content,/Sibling|Worktree|Other project|Remote/);
   assert.equal(slot.at,'session.header');
-  assert.match(slot.render(null,{sessionId:'a'}),/1 working/);
-  assert.equal(slot.render(null,{sessionId:'a',compact:true}),'Agents 1/3');
+  assert.match(header().text,/Session.*1 working/);
+  assert.match(header(true).text,/Session.*1\/3/);
+  header().onPress();
+  assert.deepEqual(tab,['agents','a']);
+  assert.equal(opened,undefined);
+  assert.equal(picker().value,'session');
+  picker().onChange({value:'folder'});
+  assert.match(JSON.stringify(render()),/Sibling/);
+  assert.doesNotMatch(JSON.stringify(render()),/Worktree|Other project|Remote/);
+  assert.match(header(true).text,/Folder.*2\/4/);
+  picker().onChange({value:'project'});
+  assert.match(JSON.stringify(render()),/Worktree/);
+  assert.doesNotMatch(JSON.stringify(render()),/Other project|Remote/);
+  assert.match(header().text,/Project.*2 working.*2 need attention/);
+  assert.equal(picker('d').value,'session');
+  render().find(n=>n.text==='Task board · All projects').onPress();
+  assert.deepEqual(opened,['a','http://127.0.0.1:4197/#all']);
+  opened=undefined;
   command.run();
   assert.deepEqual(opened,['a','http://127.0.0.1:4197/#all']);
-  parent.directory='/local/another';
+  panel.onClose({sessionId:'a'});
+  assert.equal(picker().value,'session');
+  for (let i=0;i<10;i++) rows.push({...rows[2],id:`idle${i}`,title:`Idle agent ${i}`});
+  assert.ok(render().includes('Idle · 11'));
+  assert.ok(!render().includes('Idle agent 9'));
+  render().find(n=>n.text==='Show more idle (1 left)').onPress();
+  assert.ok(render().includes('Idle agent 9'));
+  picker().onChange({value:'project'});
+  rows[0].directory='/local/another';
   assert.equal(command.enabled(),true);
-  assert.match(JSON.stringify(panel.render(null,{sessionId:'a'})),/Signal → Intent → Build → Verify → Merge/);
-  parent.serverId='remote';
+  assert.equal(picker().value,'session');
+  for (const missing of [null,'global']) {
+    rows[0].projectId=missing;
+    assert.ok(!picker().items.some(item=>item.id==='project'));
+  }
+  rows[0].serverId='remote';
   assert.equal(command.enabled(),false);
   assert.equal(panel.enabled('a'),false);
   assert.equal(slot.render(null,{sessionId:'a'}),null);
+  assert.equal(panel.render(null,{sessionId:'a'}),null);
 });

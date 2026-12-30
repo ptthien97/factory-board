@@ -1,7 +1,7 @@
 id = "factory-board-desktop"
 name = "Factory Board"
-version = "1.1.0"
+version = "1.2.0"
 contract = "1.23"
 entry = "init.js"
-description = "Track current session agents and open the Factory Board board across local projects."
+description = "Filter local agents by session, folder or project. Open the task board separately for all projects."
 capabilities = ["embeds"]
