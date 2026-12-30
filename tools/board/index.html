@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Factory Board</title>
+  <link rel="icon" href="/logo.svg">
+  <link rel="stylesheet" href="/board.css">
+  <script defer src="/activity.js"></script>
+  <script defer src="/crew.js"></script>
+  <script defer src="/controls.js"></script>
+  <script defer src="/board.js"></script>
+</head>
+<body>
+  <!-- Shared ink drawings. Each task keeps its own antenna and carries the tool for its stage. -->
+  <svg width="0" height="0" aria-hidden="true" class="drawings" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse">
+        <path d="M-1 1 1-1M0 5 5 0M4 6 6 4" stroke="#121212" stroke-width="1.2"/>
+      </pattern>
+      <g id="robot-case">
+        <path d="M20 70Q14 82 31 88Q51 95 69 82L69 65Z"/>
+        <ellipse cx="13" cy="54" rx="10" ry="14" fill="#ff6700"/>
+        <path d="M12 69V39Q12 29 21 25L40 18Q47 16 55 18L74 24Q84 27 84 36V66Q84 73 76 76L59 84Q53 87 45 85L21 79Q12 77 12 69Z"/>
+        <path d="M20 29 51 36Q62 38 62 49V76Q62 82 57 84" fill="none"/>
+        <path d="M58 38 80 28Q84 30 84 38V65Q84 72 76 76L61 82Q64 78 63 71V48Q63 42 58 38Z" fill="url(#hatch)" stroke="none"/>
+        <path d="M18 44Q18 36 26 38L49 43Q55 44 55 52V63Q55 70 48 69L25 64Q18 63 18 56Z" fill="#111"/>
+        <path d="M29 70v4m6-3v5m6-4v5" stroke-width="3"/>
+        <path d="M77 40Q67 41 67 56T80 71L86 69 85 40Z" fill="#ff6800"/>
+        <ellipse cx="85" cy="54" rx="9" ry="14" fill="#ff6800"/>
+        <path d="M35 25Q42 19 55 25Q60 30 45 30Q34 29 35 25Z"/>
+      </g>
+      <g id="hat0"><path d="M45 26V8"/><circle cx="45" cy="8" r="6"/><path d="M31 16l-7-4m12-4-4-6"/></g>
+      <g id="hat1"><path d="M45 26V14M24 6l21 8 22-7-21-4Z"/><circle cx="45" cy="13" r="4"/></g>
+      <g id="hat2"><path d="M45 26V12M31 13V5H60V13Z"/><path d="M37 6v5m6-5v5m6-5v5m6-5v5"/></g>
+      <g id="hat3"><path d="M45 26V3L69 10 45 17Z"/></g>
+      <g id="hat4"><path d="M45 26 31 8M45 26 57 9"/><circle cx="31" cy="8" r="5"/><circle cx="57" cy="9" r="5"/></g>
+      <g id="hat5"><path d="M45 26V13M31 16Q31 2 45 2T59 16Z"/><path d="M25 17H65"/></g>
+      <g id="hat6"><path d="M43 27 48 16H37L52 2 48 11H59Z"/></g>
+      <g id="hat7"><path d="M45 27V15M29 7Q35 24 54 14L29 7ZM43 11l4-7M54 5q6 1 8 7"/></g>
+      <g id="hat8"><path d="M45 26V13M45 2 49 8 57 9 51 14 53 22 45 18 37 22 39 14 33 9 41 8Z"/></g>
+      <g id="hat9"><path d="M45 27 58 11"/><circle cx="60" cy="10" r="8"/><circle cx="60" cy="10" r="3" fill="white"/></g>
+      <g id="tool-blocked"><path d="M63 89 59 76Q57 70 65 68L87 62Q94 61 94 68V83Q94 88 87 89L79 90 72 97 70 91Z" fill="#ff6900"/><path d="M76 71v7m0 6v.3" stroke-width="4"/></g>
+      <g id="tool-planned"><circle cx="76" cy="78" r="16" fill="#ff6900"/><circle cx="76" cy="78" r="10"/><circle cx="76" cy="78" r="4" fill="#ff6900"/><path d="M76 78 92 62 97 62 91 68H86V62L92 56V62" fill="#ff6900"/></g>
+      <g id="tool-running"><path d="M5 69 36 73 43 92 12 88Z" fill="#ff6900"/><path d="M12 88 43 92 55 88V93L43 97 12 93Z"/><path d="m20 76-4 3 6 4m5-6 5 4-3 3" fill="none" stroke-width="2"/></g>
+      <g id="tool-review"><path d="M76 79 91 95 96 90 81 75Z" fill="#ff6900"/><circle cx="70" cy="69" r="15" fill="#ff6900"/><circle cx="70" cy="69" r="10"/><path d="M65 69l4 4 7-9" fill="none"/></g>
+      <g id="tool-done"><path d="M58 71 76 65 94 71V89L76 97 58 90Z" fill="#ff6900"/><path d="M58 71 76 78 94 71 76 65ZM76 78V96"/><path d="m62 82 4 5 6-8" fill="none"/></g>
+    </defs>
+  </svg>
+  <div class="layout">
+  <aside id="sidebar">
+    <div class="picker">
+      <h2>Agents</h2>
+      <div class="switcher">
+        <button id="project" aria-expanded="false" aria-controls="project-menu" disabled>
+          <svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5 9 2l7 3-7 3zM2 9l7 3 7-3M2 13l7 3 7-3"/></svg>
+          <span>Loading…</span>
+          <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>
+        </button>
+        <div id="project-menu" inert>
+          <label class="search-box">
+            <input id="project-search" role="combobox" aria-label="Find a project" placeholder="Find a project" autocomplete="off" aria-autocomplete="list" aria-expanded="false" aria-controls="project-list">
+            <kbd>Esc</kbd>
+          </label>
+          <div id="project-list" role="listbox" aria-label="Projects"></div>
+          <p id="project-empty" role="status" hidden>No matching projects</p>
+        </div>
+      </div>
+      <button id="pause" title="Pause updates" aria-label="Pause updates">Ⅱ</button>
+      <button id="collapse" title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="true" aria-controls="sidebar">
+        <svg width="17" height="17" viewBox="0 0 18 18" fill="none" stroke="currentColor" aria-hidden="true"><rect x="1" y="2" width="16" height="14" rx="3"/><path d="M7 2v14"/></svg>
+      </button>
+    </div>
+    <label class="search-box" id="crew-box">
+      <input type="search" id="crew-search" placeholder="Search the crew" aria-label="Search agents and assignments" aria-keyshortcuts="Meta+k Control+k">
+      <kbd>⌘K</kbd>
+    </label>
+    <nav aria-label="View">
+      <button id="analytics" aria-label="Activity" title="Activity" aria-pressed="false"><svg viewBox="0 0 18 18"><path d="M1 9h4l2-5 3 10 2-7 2 2h3"/></svg>Activity</button>
+      <button id="tasks" aria-label="Board" title="Board" aria-pressed="true"><svg viewBox="0 0 18 18"><rect x="2" y="2" width="5.5" height="5.5" rx="1.5"/><rect x="10.5" y="2" width="5.5" height="5.5" rx="1.5"/><rect x="2" y="10.5" width="5.5" height="5.5" rx="1.5"/><rect x="10.5" y="10.5" width="5.5" height="5.5" rx="1.5"/></svg>Board <span></span></button>
+      <button id="changes" aria-label="Changes" title="Changes" aria-pressed="false"><svg viewBox="0 0 18 18"><path d="M4 2v8m-3-4h6m3 6h6M3 16 15 2"/></svg>Changes <span></span></button>
+    </nav>
+    <div id="crew"></div>
+  </aside>
+  <main>
+    <header class="tools">
+      <h1>Board</h1>
+      <label class="search-box" id="task-box">
+        <input id="search" type="search" aria-label="Filter tasks or files" placeholder="Search tickets" aria-keyshortcuts="/">
+        <kbd>/</kbd>
+      </label>
+      <div class="corner">
+        <span id="sync" role="status">Connecting…</span>
+        <button id="focus" aria-label="Open current task" hidden></button>
+      </div>
+      <button id="replay" title="Replay work" disabled>▶ Replay work</button>
+      <button id="speed" aria-label="Replay speed 1×. Change to 2×" title="Replay speed" disabled>1×</button>
+      <button id="theme" title="Switch to the light theme" aria-label="Switch to the light theme">
+        <svg viewBox="0 0 20 20"><path d="M16.7 11.9A7 7 0 0 1 8.1 3.3a7 7 0 1 0 8.6 8.6Z"/></svg>
+        <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="3.5"/><path d="M10 2v2m0 12v2M2 10h2m12 0h2M4.3 4.3l1.5 1.5m8.4 8.4 1.5 1.5m-11.4 0 1.5-1.5m8.4-8.4 1.5-1.5"/></svg>
+      </button>
+    </header>
+    <details id="overview" hidden>
+      <summary title="Show model costs and recent calls">
+        <span><small>Cost<span> · USD</span></small><b id="total-cost"></b></span>
+        <span><small>Last<span> call</span></small><b id="last-cost"></b><em id="last-model"></em></span>
+        <span><small id="count-label">Calls</small><b id="call-count"></b></span>
+        <span class="attention"><small>Needs attention</small><b id="blocked-count"></b></span>
+        <span><small>Accepted</small><b id="accepted-count"></b><progress aria-label="Accepted tasks" value="0"></progress></span>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
+      </summary>
+      <div id="cost-detail" tabindex="0" role="region" aria-label="Model costs and recent calls"></div>
+    </details>
+    <div id="caption" hidden></div>
+    <section id="activity" aria-label="Project activity" hidden>
+      <div id="feed" aria-label="Latest update per task"></div>
+      <details id="stats">
+      <summary>Activity charts</summary>
+      <div class="metrics"></div>
+      <div class="visuals">
+        <div><h2>Task activity</h2><small id="range"></small><div id="grid" aria-label="Checkpoints by task"></div></div>
+        <div><h2>Steps confirmed</h2><small>Running total by checkpoint</small><svg id="plot" viewBox="0 0 320 76" preserveAspectRatio="none" aria-hidden="true"></svg></div>
+      </div>
+      </details>
+    </section>
+    <div id="jump" role="group" aria-label="Jump to workflow stage" hidden></div>
+    <div id="content"></div>
+    <p id="hint"></p>
+  </main>
+  </div>
+  <div id="toast" role="status" hidden></div>
+  <div id="flights" aria-hidden="true"></div>
+  <dialog aria-labelledby="title">
+    <div class="top"><strong id="meta"></strong><button id="close">Close ×</button></div>
+    <h2 id="title"></h2>
+    <div id="details"></div>
+  </dialog>
+</body>
+</html>
