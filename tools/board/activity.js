@@ -130,11 +130,23 @@ function activity(tasks) {
 }
 
 let replayTimer, original, replaying = false, replayPaused = false, replaySpeed = 1;
+const flightDuration = 1040;
+function revealPickup(root,key) {
+  const pickup = [...root.querySelectorAll('.card')].find(el=>el.dataset.key===key);
+  if (!pickup || reducedMotion.matches) return false;
+  const list = pickup.parentNode;
+  const from = root.scrollLeft, top = list.scrollTop;
+  followLane(list.closest('.lane'));
+  const rect = pickup.getBoundingClientRect(), bounds = list.getBoundingClientRect();
+  if (rect.top<bounds.top || rect.bottom>bounds.bottom) list.scrollTop+=rect.top-bounds.top;
+  return Math.abs(from-root.scrollLeft)>1 || Math.abs(top-list.scrollTop)>1;
+}
+
 function changeSpeed() {
   replaySpeed = replaySpeed%3+1;
   if (replaying) {
     replayTimer?.updatePlaybackRate(replaySpeed);
-    for (const el of document.querySelectorAll('.flight,.carry,.grip,.card')) {
+    for (const el of document.querySelectorAll('.flight,.carry,.grip,.card,.lane')) {
       for (const animation of el.getAnimations()) {
         if (animation.boardMotion) animation.updatePlaybackRate(replaySpeed);
       }
@@ -150,6 +162,7 @@ function stopReplay(restoreView=true) {
   replayTimer = null;
   state = original;
   replaying = false;
+  document.body.classList.remove('replaying');
   replayPaused = false;
   pauseLabel();
   $('#replay').textContent = '▶ Replay work';
@@ -168,6 +181,7 @@ function replay() {
   const tasks = state.tasks.filter(t=>t.events.length).slice(0,8).reverse();
   if (!tasks.length) return;
   replaying = true;
+  document.body.classList.add('replaying');
   pauseLabel();
   document.body.classList.toggle('fast',replaySpeed>1);
   $('#search').value = '';
@@ -177,10 +191,12 @@ function replay() {
   // Stagger starts, so a second card can move into Intent while a worker
   // is in Build. The real task snapshot is restored after the last arrival.
   const timeline = new Map();
+  // A scrolling board can follow only one handoff at a time.
+  const narrow = $('#content').scrollWidth > $('#content').clientWidth;
   tasks.forEach((t,i) => {
     const midpoint = Math.max(1, Math.ceil(t.events.length / 2));
     function schedule(offset,lane,end=t.events.length,phase='reported') {
-      const tick = i*2+offset;
+      const tick = i*(narrow?6:2)+offset;
       if (!timeline.has(tick)) timeline.set(tick,[]);
       timeline.get(tick).push({t,lane,end,phase});
     }
@@ -211,6 +227,12 @@ function replay() {
       return;
     }
     if (index === frames.length) return stopReplay();
+    const root = $('#content');
+    if (root.scrollWidth>root.clientWidth) {
+      // A resize can turn a desktop batch into several separate journeys.
+      if (frames[index].length>1) frames.splice(index,1,...frames[index].map(entry=>[entry]));
+      if (revealPickup(root,frames[index][0].t.key)) return scheduleFrame(340);
+    }
     const batch = frames[index++];
     for (const {t,lane,end,phase} of batch) {
       const events = t.events.slice(0,end);

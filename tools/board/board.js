@@ -85,6 +85,15 @@ function arrange(parent,children) {
     cursor = next;
   }
 }
+function ticketNote(t) {
+  switch (t.lane) {
+    case 'blocked': return t.brief?.Left || t.issue || t.why;
+    case 'planned': return t.plan?.acceptance || t.goal;
+    case 'running': return t.step || t.events.at(-1)?.text;
+    case 'review': return t.brief?.Verify || t.brief?.Evidence || t.step || 'Check the reported result';
+    case 'done': return t.brief?.Result;
+  }
+}
 function card(t,previous) {
   const el = previous || node('button',null,'card');
   if (el.task===t) {
@@ -101,13 +110,7 @@ function card(t,previous) {
   el.append(meta);
   if (t.projectName) el.append(node('small',t.id,'local-id'));
   el.append(node('strong',t.title));
-  const note = {
-    blocked:t.brief?.Left || t.issue || t.why,
-    planned:t.plan?.acceptance || t.goal,
-    running:t.step || t.events.at(-1)?.text,
-    review:t.brief?.Verify || t.brief?.Evidence || 'Check the reported result',
-    done:t.brief?.Result
-  }[t.lane];
+  const note = ticketNote(t);
   if (note) {
     el.title = note;
     el.append(node('span',note,'flag'));
@@ -161,7 +164,7 @@ function fly(el, before, after, speed, direction, size) {
   const grab = `translate(${direction<0 ? -after.width+size+12 : 5}px,${-after.height+size*.34+8}px)`;
   const dx = after.x-before.x;
   const lift = Math.max(0,Math.min(before.y-42,after.y-42,46+Math.abs(dx)*.04));
-  const duration = 1040;
+  const duration = flightDuration;
   const frame = (x,y,angle,offset)=>({transform:`translate(${x}px,${y}px) rotate(${angle}deg)`,offset});
   const arc = Array.from({length:41},(_,i)=>{
     const t = i/40;
@@ -192,9 +195,10 @@ function fly(el, before, after, speed, direction, size) {
     animation.boardMotion = true;
     animation.playbackRate = speed;
   }
+  const scrollLeft = $('#content').scrollLeft;
   mascot.landingMoved = ()=>{
     const rect = slot.getBoundingClientRect();
-    return Math.abs(rect.x-after.x)>1 || Math.abs(rect.y-after.y)>1;
+    return Math.abs($('#content').scrollLeft-scrollLeft)>1 || Math.abs(rect.y-after.y)>1;
   };
   mascot.land = ()=>{
     jump.onfinish=null;
@@ -215,6 +219,9 @@ function fly(el, before, after, speed, direction, size) {
 }
 function landAll() {
   for (const mascot of document.querySelectorAll('.flight')) mascot.land();
+  for (const lane of document.querySelectorAll('.lane')) {
+    for (const animation of lane.getAnimations()) if (animation.boardMotion) animation.cancel();
+  }
 }
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 reducedMotion.addEventListener('change',()=>{
@@ -225,9 +232,10 @@ reducedMotion.addEventListener('change',()=>{
   }
 });
 function render(motion = false) {
+  closeActions();
   landAll();
   const active = document.activeElement.dataset.key;
-  const form = $('.compose');
+  const form = composers.get(project);
   const editing = form?.contains(document.activeElement) ? document.activeElement : null;
   const root = $('#content');
   const archived = project==='archive';
@@ -274,7 +282,10 @@ function render(motion = false) {
     return;
   }
   $('#hint').textContent = '';
-  const tasks = state.tasks.filter(t => [t.title,t.agent,ticketLabel(t),t.issue,lanes[t.lane],stages.find(([key])=>key===t.lane)[1],...t.files].some(s => s.toLowerCase().includes(query)));
+  const tasks = state.tasks.filter(t => !query || [
+    t.title,t.agent,ticketLabel(t),ticketNote(t),t.issue,t.step,lanes[t.lane],
+    stages.find(([key])=>key===t.lane)[1],...t.files
+  ].some(s => s?.toLowerCase().includes(query)));
   if (archived) {
     root.className = 'archive';
     root.append(...tasks.map(t=>card(t,cards.get(t.key))));
@@ -317,7 +328,9 @@ function render(motion = false) {
     if (replaying && items[0] && prior.get(items[0].key)?.lane!==lane) list.scrollTop=0;
   }
   if (editing?.isConnected) editing.focus({preventScroll:true});
+  const scrollStart = root.scrollLeft;
   if (replaying && state.tasks[0]) followLane($(`.lane.${state.tasks[0].lane}`));
+  const pan = root.scrollLeft-scrollStart;
   if (active) [...root.querySelectorAll('button')].find(b => b.dataset.key === active)?.focus({preventScroll:true});
   if (!prior.size) return;
   const positions = [...root.querySelectorAll('.card')].map(el=>[el,el.getBoundingClientRect(),el.querySelector('.bot').offsetWidth]);
@@ -325,7 +338,7 @@ function render(motion = false) {
     const previous = prior.get(el.dataset.key);
     const before = previous?.rect;
     if (!before) continue;
-    const x = before.x-after.x, y = before.y-after.y;
+    const x = before.x-after.x-pan, y = before.y-after.y;
     const move = previous.lane!==el.parentNode.dataset.lane;
     if (!move && !x && !y) continue;
     if (move) {
@@ -342,6 +355,19 @@ function render(motion = false) {
     ],{duration:480,easing:'cubic-bezier(.25,.85,.24,1)'});
     slide.boardMotion = true;
     slide.playbackRate = replaying ? replaySpeed : 1;
+  }
+  // The destination has already been measured. Move the lanes underneath
+  // the carried ticket only between pickup and release, on its timeline.
+  if (pan && $('.flight')) {
+    for (const lane of root.children) {
+      const travel = lane.animate([
+        {transform:`translateX(${pan}px)`,offset:0},
+        {transform:`translateX(${pan}px)`,offset:.21,easing:'cubic-bezier(.33,0,.67,1)'},
+        {transform:'none',offset:.78}
+      ],flightDuration);
+      travel.boardMotion = true;
+      travel.playbackRate = replaySpeed;
+    }
   }
 }
 function sync(message, live = false) {
@@ -390,7 +416,7 @@ async function refresh() {
     globalTag = response.headers.get('ETag') || '';
     sync('Live · 3s',true);
   } catch {
-    if (!paused && !replaying) sync('Offline · retrying');
+    if (!paused && !replaying && !$('.actions')) sync('Offline · retrying');
   } finally {
     fetching = false;
     if (version !== projectVersion) refresh();
@@ -507,7 +533,7 @@ function pauseLabel() {
   $('#pause').title = `${frozen?'Resume':'Pause'} ${replaying?'replay':'updates'}`;
   $('#pause').setAttribute('aria-label',$('#pause').title);
   document.body.classList.toggle('paused',frozen);
-  for (const anim of document.querySelectorAll('.flight,.card,.carry,.grip')) {
+  for (const anim of document.querySelectorAll('.flight,.card,.carry,.grip,.lane')) {
     for (const movement of anim.getAnimations()) {
       if (frozen) movement.pause();
       else if (movement.playState==='paused') movement.play();

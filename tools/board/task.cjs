@@ -3,11 +3,18 @@
 // Examples in the brief and the protocol's log template aren't task activity.
 function visibleLines(text) {
   const lines = [];
+  let seal;
   let fence = null;
   let comment = false;
   for (let line of text.split(/\r?\n/)) {
     if (fence) {
       if (fence.test(line)) fence = null;
+      continue;
+    }
+    // A seal begins a new history segment, even before its first attempt.
+    const revision = !comment && line.match(/^<!-- oc-task revision: ([0-9a-f]+) -->$/);
+    if (revision) {
+      seal = {revision:revision[1],offset:lines.length};
       continue;
     }
     if (comment) {
@@ -29,10 +36,11 @@ function visibleLines(text) {
       lines.push(line.trim());
     }
   }
-  return lines;
+  return {lines,seal};
 }
 
 function placement(status, report, conflict, stale) {
+  if (status === 'failed' || status === 'stopped') return ['blocked',`Task ${status}`];
   if (conflict) return ['blocked', conflict];
   if (status === 'done' && report !== 'done') {
     return ['blocked', report ? `Closed with ${report} report` : 'Closed without a report'];
@@ -79,7 +87,7 @@ function reportConflict(current, body, report, agent, missingItems) {
 }
 
 function parseTask(text, mtimeMs, nowMs = Date.now()) {
-  const lines = visibleLines(text);
+  const {lines,seal} = visibleLines(text);
   const heading = lines[0]?.match(/^# ([\w.-]+)\s+·\s+(.+)$/);
   const meta = lines[1]?.match(/^Agent:\s*([^·]+?)\s*·\s*Status:\s*([\w-]+)/);
   if (!heading || !meta) return null;
@@ -110,9 +118,13 @@ function parseTask(text, mtimeMs, nowMs = Date.now()) {
   const files = scope.slice(scope.indexOf(':') + 1).split(/[,;]/)
     .map(file => clean(file.replaceAll('`', ''))).filter(file => file && file !== 'none');
 
-  const history = log < 0 ? [] : lines.slice(log + 1);
-  const start = history.findLastIndex(line => /^## Attempt \d+$/.test(line));
-  const current = start < 0 ? [] : history.slice(start);
+  const start = lines.findLastIndex(line => /^## Attempt \d+$/.test(line));
+  const candidate = log < 0 || start <= log ? [] : lines.slice(start);
+  const firstReport = candidate.indexOf('## Report');
+  const revision = field(candidate.slice(1, firstReport < 0 ? undefined : firstReport), 'Revision:');
+  const outdated = candidate.length && seal && seal.offset > log &&
+    (start < seal.offset || revision !== seal.revision);
+  const current = outdated ? [] : candidate;
   const completed = new Set();
   const events = [];
   for (const line of current) {
@@ -128,11 +140,10 @@ function parseTask(text, mtimeMs, nowMs = Date.now()) {
   const body = lastReport < 0 ? [] : current.slice(lastReport + 1);
   const report = body.find(line => line.startsWith('STATUS:'))?.slice(7).trim().toLowerCase() || '';
   const status = meta[2].toLowerCase();
-  const conflict = reportConflict(current, body, report, meta[1], completed.size < items.size);
+  const conflict = outdated ? 'Waiting for an attempt on the latest revision'
+    : reportConflict(current, body, report, meta[1], completed.size < items.size);
   const [lane, issue] = placement(status, report, conflict, nowMs - mtimeMs > 3600000);
   const attempt = current[0]?.slice(11);
-  const firstReport = current.indexOf('## Report');
-  const revision = field(current.slice(1, firstReport < 0 ? undefined : firstReport), 'Revision:');
   const briefFields = {};
   const plan = {};
   for (const [label,key] of [['Done when','acceptance'],['Verify','check'],['Do NOT','limits'],['Ask if','ask']]) {

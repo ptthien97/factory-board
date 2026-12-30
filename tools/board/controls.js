@@ -2,6 +2,8 @@
 
 // Drafts are tab-local. They never enter state.tasks, the replay, or Jev's inputs.
 const drafts = new Map();
+// Hold the editor while replay, another view or another project owns the board.
+const composers = new Map();
 const urgentFirst = new Set();
 let toastTimer;
 function notify(message) {
@@ -28,7 +30,14 @@ function localDrafts() {
 function compose(editing) {
   const list = $('.lane.blocked .tickets');
   if (!list || replaying) return;
+  const owner = project;
   const form = node('form',null,'compose');
+  form.editing = editing;
+  function dismiss() {
+    composers.delete(owner);
+    form.remove();
+    $('.add-ticket')?.setAttribute('aria-expanded','false');
+  }
   const input = node('input');
   input.setAttribute('aria-label','Ticket title');
   input.placeholder = 'What needs doing?';
@@ -46,8 +55,7 @@ function compose(editing) {
   input.oninput();
   const cancel = control('Cancel draft','×','dismiss');
   cancel.onclick = ()=>{
-    form.remove();
-    $('.add-ticket')?.setAttribute('aria-expanded','false');
+    dismiss();
     $('.add-ticket')?.focus();
   };
   form.onkeydown = event=>{
@@ -59,13 +67,14 @@ function compose(editing) {
     const data = {title:input.value.trim(),type:type.value,urgent:urgent.getAttribute('aria-pressed')==='true'};
     if (editing) Object.assign(editing,data);
     else localDrafts().unshift(data);
-    form.remove();
+    dismiss();
     $('#search').value='';
     render();
     $('.draft button')?.focus({preventScroll:true});
   };
   form.append(input,cancel,type,urgent,submit,node('small','Draft only · cleared on reload'));
   $('.compose')?.remove();
+  composers.set(owner,form);
   list.prepend(form);
   list.scrollTop = 0;
   $('.add-ticket').setAttribute('aria-expanded','true');
@@ -80,6 +89,7 @@ function draftCard(draft) {
   const remove = control('Remove draft','×','dismiss');
   remove.onclick = ()=>{
     const rows = localDrafts();
+    if (composers.get(project)?.editing===draft) composers.delete(project);
     rows.splice(rows.indexOf(draft),1);
     render();
     $('.add-ticket')?.focus();
@@ -95,6 +105,10 @@ function closeActions(restore=false) {
   trigger.setAttribute('aria-expanded','false');
   menu.remove();
   if (restore) trigger.focus();
+  if (!paused && !replaying) {
+    sync('Updating…');
+    refresh();
+  }
 }
 
 function stageHeader(lane,title,description,items,notes) {
@@ -120,6 +134,7 @@ function stageHeader(lane,title,description,items,notes) {
     if (lane==='blocked' && !replaying) {
       const sort = node('button',urgentFirst.has(project)?'Restore task order':'Put urgent tickets first');
       sort.onclick = ()=>{
+        closeActions();
         if (urgentFirst.has(project)) urgentFirst.delete(project);
         else urgentFirst.add(project);
         render(true);
@@ -142,6 +157,7 @@ function stageHeader(lane,title,description,items,notes) {
     };
     menu.append(copy);
     bar.append(menu);
+    if (!paused && !replaying) sync('Paused · menu open');
     menu.firstChild.focus();
   };
   bar.append(more);

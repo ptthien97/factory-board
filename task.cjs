@@ -7,7 +7,7 @@ const {z} = require('zod');
 
 const home = ()=>process.env.FACTORY_BOARD_HOME || path.join(homedir(),'.factory-board');
 const slug = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/);
-const line = z.string().trim().min(1).max(240).regex(/^[^\r\n]+$/);
+const line = z.string().regex(/^[^\r\n\u2028\u2029]+$/).trim().min(1).max(240);
 const schema = z.strictObject({
   project:slug, id:slug, agent:line, title:line,
   stage:z.enum(['signal','intent','build','verify','merge']),
@@ -31,9 +31,9 @@ function save(input,dir=home()) {
 function record(t,updated) {
   const lane = lanes[t.stage];
   const complete = lane==='done';
-  const kind = {blocked:'!',planned:'>',running:'~',review:'x',done:'x'}[lane];
+  const kind = {blocked:'!',planned:'>',running:'~',review:'~',done:'x'}[lane];
   return {
-    id:t.id, key:keyOf(t).slice(0,16), agent:t.agent,title:t.title,lane,updated,
+    id:t.id, projectSlug:t.project, key:keyOf(t).slice(0,16), agent:t.agent,title:t.title,lane,updated,
     issue:lane==='blocked'?t.note:'',step:t.note,events:[{kind,text:t.note}],files:[],
     done:Number(complete), total:1, goal:lane==='planned'?t.note:'',
     brief:{Result:complete?t.note:'',Evidence:t.evidence || ''}, images:[]

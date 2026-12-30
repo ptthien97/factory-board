@@ -6,7 +6,7 @@ const {createHash} = require('node:crypto');
 const {parseTask} = require('./task.cjs');
 
 const root = fs.realpathSync(path.join(__dirname, '../..'));
-const base = path.join(homedir(), '.local/share/opencode/tasks');
+const base = process.env.OC_TASK_HOME ?? path.join(homedir(), '.local/share/opencode/tasks');
 const digest = value => createHash('sha256').update(value).digest('hex');
 const folder = repo => `${path.basename(repo)}-${digest(repo).slice(0,12)}`;
 const cache = new Map();

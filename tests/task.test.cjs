@@ -35,6 +35,32 @@ Revision: abc
 Attempt: 2`;
 const complete = `- [x] S1 ok\n- [x] E1 ok\n${done}`;
 
+test('a new seal retires earlier confirmations, reports and screenshot identities',()=>{
+  const old = source('done',complete+'\nEvidence: old proof')
+    .replace('## Attempt 2','<!-- oc-task revision: abc -->\n## Attempt 2');
+  const parse = text=>parseTask(text,100,100);
+  assert.equal(parse(old).lane,'done');
+  assert.equal(parse(old+'\n```\n<!-- oc-task revision: def -->\n```').lane,'done');
+  const revised = old+'\n<!-- oc-task revision: def -->';
+  const task = parse(revised);
+  assert.equal(task.lane,'blocked');
+  assert.equal(task.attempt,'');
+  assert.equal(task.done,0);
+  assert.deepEqual(task.events,[]);
+  assert.deepEqual(task.brief,{});
+  const next = revised+'\n## Attempt 3\nRevision: def\n'+complete.replace('Attempt: 2','Attempt: 3').replace('abc','def');
+  assert.equal(parse(next).lane,'done');
+  assert.equal(parse(next.replaceAll('Revision: def','Revision: abc')).lane,'blocked');
+});
+
+test('failed and stopped attempts require attention even with a complete report',()=>{
+  for (const status of ['failed','stopped']) for (const log of ['',complete]) {
+    const task = fixture(status,log);
+    assert.equal(task.lane,'blocked');
+    assert.match(task.issue,new RegExp(status,'i'));
+  }
+});
+
 test('ignores non-tasks, older attempts, examples and repeated completions', () => {
   assert.equal(parseTask('# Index\n## Log', 42), null);
   assert.deepEqual(fixture('running', `

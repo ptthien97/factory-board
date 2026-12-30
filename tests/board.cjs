@@ -3,6 +3,39 @@ const assert = require('node:assert/strict');
 const {chromium,webkit} = require('playwright');
 const {board} = require('../tools/board/server.cjs');
 const {parseTask} = require('../tools/board/task.cjs');
+const {demo} = require('../demo.cjs');
+
+async function mobileReplay(browser) {
+  const server = board(demo());
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const page = await browser.newPage({viewport:{width:390,height:844}});
+  try {
+    await page.goto(`http://127.0.0.1:${server.address().port}/#all`);
+    await page.waitForSelector('.running .card');
+    await page.fill('#search','Connecting the timer');
+    assert.equal(await page.locator('.card').count(),1);
+    await page.fill('#search','');
+    await page.evaluate(()=>{
+      window.pickups=[];
+      new MutationObserver(records=>{
+        for (const change of records) for (const holder of change.addedNodes) {
+          const {left,right} = holder.getBoundingClientRect();
+          pickups.push([left,right]);
+        }
+      }).observe(document.querySelector('#flights'),{childList:true});
+    });
+    await page.click('#speed');
+    await page.click('#speed');
+    await page.click('#replay');
+    await page.waitForFunction(()=>!replaying,null,{timeout:25000});
+    const pickups = await page.evaluate(()=>window.pickups);
+    assert.ok(pickups.length>=16);
+    for (const [left,right] of pickups) assert.ok(left>=0 && right<=390,`offscreen pickup: ${left} to ${right}`);
+  } finally {
+    await page.close();
+    server.close();
+  }
+}
 
 async function run(engine) {
   const browser = await engine.launch(engine === chromium ? {channel:'chromium'} : {});
@@ -83,12 +116,21 @@ Revision: first
     await page.fill('.compose input','Local <img src=x>');
     await page.selectOption('.compose select','Bug');
     await page.click('.compose .urgent-toggle');
+    await page.click('#replay');
+    assert.equal(await page.locator('.compose').count(),0);
+    await page.click('#replay');
+    assert.equal(await page.locator('.compose input').inputValue(),'Local <img src=x>');
+    assert.equal(await page.locator('.compose select').inputValue(),'Bug');
+    assert.equal(await page.getAttribute('.urgent-toggle','aria-pressed'),'true');
     await page.click('.compose .submit');
     assert.equal(await page.locator('.draft img').count(),0);
     assert.match(await page.textContent('.draft'),/Urgent · Draft · Bug/);
     assert.equal(await page.textContent('#tasks span'),'1');
     await page.click('.blocked .more');
+    assert.match(await page.textContent('#sync'),/Paused/);
+    assert.equal(await page.getAttribute('#sync','data-live'),'no');
     await page.click('.actions button:first-child');
+    await page.waitForSelector('#sync[data-live=yes]');
     await page.click('.blocked .more');
     await page.click('.actions button:last-child');
     assert.match(await page.evaluate(()=>window.copied),/Signal.*\n.*Local <img src=x>/);
@@ -130,6 +172,7 @@ Revision: first
     assert.match(await page.textContent('#details'),/Check the page/);
     assert.equal(await page.locator('.layers>div').count(),7);
     await page.click('.copy-prompt');
+    assert.match(await page.evaluate(()=>window.copied),/Project: Demo\n/);
     assert.match(await page.evaluate(()=>window.copied),/Build · Run the inner loop[\s\S]*Acceptance: The page loads[\s\S]*Planned check: Inspect the page/);
     assert.match(await page.textContent('.loop'),/Planned only: Inspect the page/);
     source += '\n- [x] S1 inspected\n## Report\nSTATUS: done\nRevision: first\nAttempt: 1\nResult: Page tested\nVerify: passed\nEvidence: test log';
@@ -259,6 +302,7 @@ Revision: first
     await page.click('.draft .dismiss');
     assert.equal(await page.locator('.draft').count(),0);
     assert.deepEqual(errors,[]);
+    await mobileReplay(browser);
     console.log(`${engine.name()}: board, drafts, Markdown, themes, replay, activity, changes and 5 sizes passed`);
   } finally {
     server.close();

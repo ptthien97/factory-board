@@ -77,13 +77,17 @@ For other local stdio MCP clients use the same command and argument. For shell-o
 
 > Use report_task to create project maps, ticket T-1, stage intent, title Draw a route, note Agree on the line width. Use your agent name. Reuse this ID for updates. Stop at verify until I accept the result.
 
-The board refreshes every three seconds. Search projects beside **Agents** or press `/` to filter tickets. The picker shows projects active in the last 14 days. **Archive** includes accepted tickets last updated over seven days ago. These are display filters; they leave stored files intact.
+The board refreshes every three seconds. Opening a lane menu pauses live updates until you close it. Search projects beside **Agents** or press `/` to filter tickets, including their visible notes. The picker shows projects active in the last 14 days. **Archive** includes accepted tickets last updated over seven days ago. These are display filters; they leave stored files intact.
+
+On narrow screens, replay follows one handoff at a time. Drafts and unfinished edits stay in this tab across replays and project switches. Reloading clears them. A `verify` report requests review; it does not count as a confirmed step.
 
 ## Privacy and optional local data
 
 By default, the server reads only the shared records in `~/.factory-board`. Set `FACTORY_BOARD_HOME` on both the server and clients to change that location. Use short summaries. Keep secrets and private logs out of reports and review copied prompts before sending them to a model. The board binds to loopback without authentication. Other processes on this machine can read it. Do not forward its port.
 
 `FACTORY_BOARD_OPENCODE=1 npm start` additionally reads trusted local `oc-task` ledgers, optional project screenshots and OpenCode V2 session cost estimates. Git changes and these estimates are only available for those imported projects. The optional OpenCode Desktop plugin directory is `tools/desktop-agents`; `/factory-board` opens port 4197. The shared MCP interface works independently of this plugin.
+
+The importer uses `OC_TASK_HOME` when set, otherwise `~/.local/share/opencode/tasks`. A new brief revision retires the previous attempt’s reports, confirmations and screenshots. Failed and stopped tasks appear in **Signal**.
 
 ## Tests
 

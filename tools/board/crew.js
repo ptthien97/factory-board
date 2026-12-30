@@ -102,8 +102,9 @@ function guide(task,container) {
   const [action,instruction] = prompts[task.lane];
   const {plan={},brief={}} = task;
   const stage = stages.find(([key])=>key===task.lane)[1];
+  const projectName = task.projectSlug || task.projectName || state.projects.find(p=>p.id===state.project)?.name;
   const fields = [
-    ['Project',task.projectName],['Task',`${task.id} · ${task.title}`],['Signal',task.why],['Intent',task.goal],
+    ['Project',projectName],['Task',`${task.id} · ${task.title}`],['Signal',task.why],['Intent',task.goal],
     ['Acceptance',plan.acceptance],['Assigned agent',task.agent],['File scope',task.files.join(', ')],
     ['Constraints',plan.limits],['Ask if',plan.ask],['Next step',task.step],['Issue',task.issue],
     ['Planned check',plan.check],['Reported result',brief.Result],['Reported checks',brief.Verify],

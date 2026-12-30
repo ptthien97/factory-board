@@ -9,6 +9,42 @@ const {Client} = require('@modelcontextprotocol/sdk/client/index.js');
 const {StdioClientTransport} = require('@modelcontextprotocol/sdk/client/stdio.js');
 const {demo} = require('../demo.cjs');
 const {snapshot} = require('../tools/board/server.cjs');
+const {schema,record} = require('../task.cjs');
+const {folder} = require('../tools/board/records.cjs');
+
+test('a failed check submitted for review is progress, not a confirmation',()=>{
+  const task = record({project:'demo',id:'T1',stage:'verify',note:'Check failed'},1);
+  assert.equal(task.done,0);
+  assert.equal(task.events[0].kind,'~');
+});
+
+test('single-line fields reject embedded line and paragraph separators',()=>{
+  const input = {project:'demo',id:'T1',agent:'A',title:'Example',stage:'build',note:'Progress'};
+  for (const field of ['agent','title','note','evidence']) {
+    for (const sep of ['\n','\r','\u2028','\u2029']) {
+      assert.equal(schema.safeParse({...input,[field]:`a${sep}b`}).success,false);
+    }
+  }
+});
+
+test('the optional importer reads only the selected task home',t=>{
+  const home = fs.mkdtempSync(path.join(tmpdir(),'ledger-'));
+  t.after(()=>fs.rmSync(home,{recursive:true,force:true}));
+  const override = path.join(home,'override');
+  for (const [name,base] of [['default',path.join(home,'.local/share/opencode/tasks')],['alternate',override]]) {
+    const repo = path.join(home,name);
+    const dir = path.join(base,folder(repo));
+    fs.mkdirSync(dir,{recursive:true});
+    fs.writeFileSync(path.join(dir,'task.md'),`# T1 · Example\nAgent: dev · Status: planned\nRepo root: ${repo}\n## Log\n`);
+  }
+  const probe = `const {projects}=require('./tools/board/records.cjs');
+    console.log(JSON.stringify(projects().filter(p=>p.tasks.length).map(p=>p.summary.name)))`;
+  for (const [env,names] of [[{},['default']],[{OC_TASK_HOME:override},['alternate']],[{OC_TASK_HOME:path.join(home,'missing')},[]]]) {
+    const result = spawnSync(process.execPath,['-e',probe],{env:{HOME:home,USERPROFILE:home,...env}});
+    assert.equal(result.status,0);
+    assert.deepEqual(JSON.parse(result.stdout),names);
+  }
+});
 
 test('CLI and MCP share a ticket; the demo never reads it',async t=>{
   const dir = fs.mkdtempSync(path.join(tmpdir(),'board-test-'));
@@ -38,7 +74,12 @@ test('CLI and MCP share a ticket; the demo never reads it',async t=>{
   assert.ok((await send({stage:'merge'})).isError);
   assert.ok((await send({project:'../other'})).isError);
   assert.equal((await send({project:'second'})).isError,undefined);
-  assert.equal((await snapshot('all')).tasks.length,2);
+  const both = await snapshot('all');
+  assert.equal(both.tasks.length,2);
+  for (const {id,name} of both.projects) {
+    assert.equal((await snapshot(id)).tasks[0].projectSlug,name);
+    assert.equal(both.tasks.find(t=>t.projectId===id).projectSlug,name);
+  }
   const preview = demo();
   assert.equal(preview('all').tasks.length,15);
   assert.equal(preview(initial.projects[0].id),null);

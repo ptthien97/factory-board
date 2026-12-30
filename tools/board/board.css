@@ -375,6 +375,7 @@ body { --avatar:clamp(42px,4vw,62px) }
   #search { font-size:14px }
   .lanes { grid-template-columns:repeat(5,minmax(min(82vw,320px),1fr)); scroll-snap-type:x proximity }
   .lane { scroll-snap-align:center }
+  .replaying .lanes { scroll-snap-type:none }
   dialog { padding:0 16px 28px }
   .tools { padding:0 }
   #replay { padding:0 8px; font-size:12px }
